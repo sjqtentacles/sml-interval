@@ -53,6 +53,33 @@ val range = Interval.sin_ (Interval.make (0.0, Math.pi))
 (* range = [-eps, 1+eps] where eps is a tiny outward-rounding bound *)
 ```
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+walks through basic interval arithmetic, set operations, elementary
+functions, and the interval-Newton method bounding sqrt(2) (output is
+byte-identical under MLton and Poly/ML):
+
+```
+Basic arithmetic:
+  a = [1.000000, 2.000000], b = [3.000000, 4.000000]
+  a + b = [4.000000, 6.000000]
+  a * b = [3.000000, 8.000000]
+  width a = 1.000000, mid a = 1.500000
+
+Set operations:
+  hull([1,3],[2,5])      = [1.000000, 5.000000]
+  intersect([1,4],[3,6]) = [3.000000, 4.000000]
+
+Elementary functions:
+  sqrt([4,9]) = [2.000000, 3.000000]
+  exp([0,1])  = [1.000000, 2.718282]
+
+Interval Newton method for sqrt(2):
+  roots found: 1
+    [1.414214, 1.414214] width=0.000000
+```
+
 ## Scope and limitations
 
 - Outward rounding uses a small relative nudge (≈1e-14) rather than true directed rounding, so enclosures are conservative but not guaranteed tight.
