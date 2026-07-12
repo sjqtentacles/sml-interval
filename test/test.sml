@@ -100,5 +100,105 @@ struct
               close "root width < 1e~7" (0.0, Interval.width r, 1e~7)
            end
 
+    val () = section "Interval: properties (sml-check, seed 0wx1)"
+    val seed : Check.seed = 0wx1
+
+    (* Reals are kept in a modest range so interval arithmetic (mul, sqr,
+       etc. elsewhere in this file) can't overflow/underflow, and are always
+       shown via a FIXED-DECIMAL formatter (never Real.toString) so MLton and
+       Poly/ML render identical counterexamples. *)
+    fun fmtR r =
+      let val r = if Real.== (r, 0.0) then 0.0 else r  (* normalize ~0.0 *)
+      in Real.fmt (StringCvt.FIX (SOME 6)) r end
+
+    val genReal = Check.realRange (~100.0, 100.0)
+
+    (* An arbitrary valid interval: two reals, ordered into (lo, hi). *)
+    val genIvl =
+      Check.map
+        (fn (a, b) => Interval.make (Real.min (a, b), Real.max (a, b)))
+        (Check.tuple2 (genReal, genReal))
+
+    fun showIvl (iv : Interval.ivl) = "[" ^ fmtR (#lo iv) ^ "," ^ fmtR (#hi iv) ^ "]"
+    fun showIvl2 (a, b) = showIvl a ^ ", " ^ showIvl b
+
+    val eps = 1e~9
+
+    (* make(lo,hi) always contains its own lo and hi bounds. *)
+    val () =
+      Harness.check "prop: make yields an interval containing its own lo and hi"
+        (case Check.quickCheck
+                (Check.forAll genIvl showIvl
+                   (fn iv => Interval.contains iv (#lo iv)
+                             andalso Interval.contains iv (#hi iv))) of
+             Check.Passed _ => true
+           | Check.Failed _ => false)
+
+    (* Intersecting an interval with itself yields itself. *)
+    val () =
+      Harness.check "prop: intersecting an interval with itself yields itself"
+        (case Check.quickCheck
+                (Check.forAll genIvl showIvl
+                   (fn iv =>
+                      case Interval.intersect iv iv of
+                          SOME iv2 => Real.abs (#lo iv2 - #lo iv) <= eps
+                                      andalso Real.abs (#hi iv2 - #hi iv) <= eps
+                        | NONE => false)) of
+             Check.Passed _ => true
+           | Check.Failed _ => false)
+
+    (* The hull of an interval with itself yields itself. *)
+    val () =
+      Harness.check "prop: hull of an interval with itself yields itself"
+        (case Check.quickCheck
+                (Check.forAll genIvl showIvl
+                   (fn iv =>
+                      let val h = Interval.hull iv iv
+                      in Real.abs (#lo h - #lo iv) <= eps
+                         andalso Real.abs (#hi h - #hi iv) <= eps end)) of
+             Check.Passed _ => true
+           | Check.Failed _ => false)
+
+    (* add matches the naive bound-wise reference: [a.lo+b.lo, a.hi+b.hi]. *)
+    val () =
+      Harness.check "prop: add matches naive bound-wise addition"
+        (case Check.quickCheck
+                (Check.forAll (Check.tuple2 (genIvl, genIvl)) showIvl2
+                   (fn (a, b) =>
+                      let
+                        val s = Interval.add a b
+                        val naiveLo = #lo a + #lo b
+                        val naiveHi = #hi a + #hi b
+                      in
+                        Real.abs (#lo s - naiveLo) <= eps
+                        andalso Real.abs (#hi s - naiveHi) <= eps
+                      end)) of
+             Check.Passed _ => true
+           | Check.Failed _ => false)
+
+    (* neg swaps and negates the bounds: neg [lo,hi] = [-hi,-lo]. *)
+    val () =
+      Harness.check "prop: neg swaps and negates the bounds"
+        (case Check.quickCheck
+                (Check.forAll genIvl showIvl
+                   (fn iv =>
+                      let val n = Interval.neg iv
+                      in Real.abs (#lo n - (~ (#hi iv))) <= eps
+                         andalso Real.abs (#hi n - (~ (#lo iv))) <= eps end)) of
+             Check.Passed _ => true
+           | Check.Failed _ => false)
+
+    (* width always equals hi - lo and is never negative. *)
+    val () =
+      Harness.check "prop: width equals hi - lo and is non-negative"
+        (case Check.quickCheck
+                (Check.forAll genIvl showIvl
+                   (fn iv =>
+                      let val w = Interval.width iv
+                      in Real.abs (w - (#hi iv - #lo iv)) <= eps
+                         andalso w >= 0.0 end)) of
+             Check.Passed _ => true
+           | Check.Failed _ => false)
+
   in Harness.run () end
 end
