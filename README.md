@@ -1,5 +1,7 @@
 # sml-interval
 
+[![CI](https://github.com/sjqtentacles/sml-interval/actions/workflows/ci.yml/badge.svg)](https://github.com/sjqtentacles/sml-interval/actions/workflows/ci.yml)
+
 Zero-dependency Standard ML library for interval arithmetic with conservative outward rounding.
 
 ## API
