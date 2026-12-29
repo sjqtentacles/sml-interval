@@ -54,13 +54,16 @@ struct
     else if hi <= 0.0 then {lo = ~hi, hi = ~lo}
     else {lo=0.0, hi=Real.max (~lo, hi)}
 
+  (* lower bound for a quantity known to be >= 0 *)
+  fun below (x : real) : real = Real.max (0.0, x - nudge x)
+
   fun sqr ({lo, hi} : ivl) : ivl =
     if lo >= 0.0 then
       let val n = nudge (hi*hi)
-      in {lo = lo*lo, hi = hi*hi + n} end
+      in {lo = below (lo*lo), hi = hi*hi + n} end
     else if hi <= 0.0 then
       let val n = nudge (lo*lo)
-      in {lo = hi*hi, hi = lo*lo + n} end
+      in {lo = below (hi*hi), hi = lo*lo + n} end
     else
       let val m = Real.max (~lo, hi)
           val n = nudge (m*m)
@@ -71,12 +74,15 @@ struct
     else
       let val slo = Math.sqrt lo
           val shi = Math.sqrt hi
-      in {lo = slo - nudge slo, hi = shi + nudge shi} end
+      in {lo = below slo, hi = shi + nudge shi} end
 
   fun exp_ ({lo, hi} : ivl) : ivl =
     let val elo = Math.exp lo
         val ehi = Math.exp hi
-    in {lo = elo - nudge elo, hi = ehi + nudge ehi} end
+        (* exp is positive: widen by a relative amount and one subnormal step,
+           so that tiny values keep a positive lower bound *)
+        val lo' = Real.max (0.0, elo - (elo * 1e~14 + Real.minPos))
+    in {lo = lo', hi = ehi + nudge ehi} end
 
   fun ln_ ({lo, hi} : ivl) : ivl =
     if lo <= 0.0 then raise Fail "Interval.ln_: lo <= 0"
@@ -85,32 +91,38 @@ struct
           val lhi = Math.ln hi
       in {lo = llo - nudge (Real.abs llo), hi = lhi + nudge (Real.abs lhi)} end
 
-  fun sin_ ({lo, hi} : ivl) : ivl =
+  (* Enclosure of a 2*pi-periodic wave g with maxima 1 at peak + 2k*pi and
+     minima -1 at trough + 2k*pi. *)
+  fun wave (g : real -> real, peak, trough) ({lo, hi} : ivl) : ivl =
     let
-      val pi  = Math.pi
-      val pi2 = 2.0 * pi
+      val pi2 = 2.0 * Math.pi
       val w   = hi - lo
+      (* Is some c + 2k*pi in [lo, hi]? The slack covers the rounding of the
+         quotients, so for huge arguments the answer errs towards yes. Whole
+         numbers are kept as reals: they may not fit an int. *)
+      fun hits c =
+        let
+          val a = (lo - c) / pi2
+          val b = (hi - c) / pi2
+          fun slack q = 1e~15 * Real.abs q
+        in Real.realCeil (a - slack a) <= Real.realFloor (b + slack b) end
     in
-      if w >= pi2 then {lo = ~1.0, hi = 1.0}
+      (* also taken when w is infinite or NaN *)
+      if not (w < pi2) then {lo = ~1.0, hi = 1.0}
       else
         let
-          val slo = Math.sin lo
-          val shi = Math.sin hi
+          val slo = g lo
+          val shi = g hi
           val mn  = ref (Real.min (slo, shi))
           val mx  = ref (Real.max (slo, shi))
-          (* Check if any peak (pi/2 + 2k*pi) lies in [lo, hi] *)
-          val kMin = Real.fromInt (Real.ceil ((lo - pi/2.0) / pi2))
-          val kMax = Real.fromInt (Real.floor ((hi - pi/2.0) / pi2))
-          val ()   = if kMin <= kMax then mx := 1.0 else ()
-          (* Check if any trough (-pi/2 + 2k*pi) lies in [lo, hi] *)
-          val tMin = Real.fromInt (Real.ceil ((lo + pi/2.0) / pi2))
-          val tMax = Real.fromInt (Real.floor ((hi + pi/2.0) / pi2))
-          val ()   = if tMin <= tMax then mn := ~1.0 else ()
+          val ()   = if hits peak then mx := 1.0 else ()
+          val ()   = if hits trough then mn := ~1.0 else ()
           val n    = nudge 1.0
         in {lo = !mn - n, hi = !mx + n} end
     end
 
-  fun cos_ (x : ivl) : ivl = sin_ (add x {lo = ~(Math.pi/2.0), hi = ~(Math.pi/2.0)})
+  val sin_ = wave (Math.sin, Math.pi / 2.0, ~(Math.pi / 2.0))
+  val cos_ = wave (Math.cos, 0.0, Math.pi)
 
   fun intervalNewton {f, fPrime, x0, tol} =
     let
@@ -143,17 +155,24 @@ struct
 
       val raw = go x0 0
 
-      fun refine [] = []
-        | refine (x :: rest) =
-            if width x < tol then x :: refine rest
-            else
-              let val narrowed = narrow x
-              in case narrowed of
-                   []    => refine rest
-                 | [x'] =>
-                     if width x' < tol then x' :: refine rest
-                     else refine (x' :: rest)
-                 | xs   => refine (xs @ rest)
-              end
-    in refine raw end
+      (* Narrow further while that still shrinks the interval: a derivative
+         containing 0, or a tol below the rounding width, never gets there. *)
+      fun refine (x, iter) : ivl list =
+        if width x < tol orelse iter > 1000 then [x]
+        else
+          case narrow x of
+            []   => []
+          | [x'] => if width x' < width x then refine (x', iter + 1) else [x']
+          | xs   => List.concat (List.map (fn xi => refine (xi, iter + 1)) xs)
+
+      (* f x excluding 0 proves there is no root in x; if f is not defined on
+         all of x, nothing is proved. *)
+      fun mayHaveRoot x =
+        let val {lo, hi} : ivl = f x
+        in not (lo > 0.0 orelse hi < 0.0) end
+        handle Divide => true | Fail _ => true
+    in
+      List.filter mayHaveRoot
+        (List.concat (List.map (fn x => refine (x, 0)) raw))
+    end
 end
