@@ -100,6 +100,83 @@ struct
               close "root width < 1e~7" (0.0, Interval.width r, 1e~7)
            end
 
+    val () = section "cos_"
+    val c1 = Interval.cos_ (sg 1.0)
+    val () = check "cos_ 1 contains cos 1" (Interval.contains c1 0.5403023058681398)
+    val () = close "cos_ 1 is tight" (0.0, Interval.width c1, 1e~12)
+    val () = check "cos_ 0 contains 1" (Interval.contains (Interval.cos_ (sg 0.0)) 1.0)
+    val c34 = Interval.cos_ (mk (3.0, 4.0))
+    val () = check "cos_ [3,4] reaches the trough" (#lo c34 <= ~1.0)
+    val () = close "cos_ [3,4] hi = cos 4" (Math.cos 4.0, #hi c34, 1e~12)
+    val () = check "cos_ [-1,1] reaches the peak" (#hi (Interval.cos_ (mk (~1.0, 1.0))) >= 1.0)
+    (* every sampled point of every interval lies in its enclosure *)
+    fun encloses (g, gi) =
+      List.all
+        (fn i =>
+           let
+             val lo = real i * 0.37 - 11.0
+             val w = real (i mod 9) * 0.8
+             val e = gi (mk (lo, lo + w))
+           in
+             List.all (fn j => Interval.contains e (g (lo + w * real j / 16.0)))
+                      (List.tabulate (17, fn j => j))
+           end)
+        (List.tabulate (60, fn i => i))
+    val () = check "sin_ encloses sampled values" (encloses (Math.sin, Interval.sin_))
+    val () = check "cos_ encloses sampled values" (encloses (Math.cos, Interval.cos_))
+
+    val () = section "sin_ and cos_ of huge and infinite arguments"
+    fun unit (v : Interval.ivl) = #lo v >= ~1.0 - 1e~12 andalso #hi v <= 1.0 + 1e~12
+    val big = mk (2e10, 2e10 + 1.0)
+    val () = check "sin_ past 2^31 periods" (unit (Interval.sin_ big))
+    val () = check "sin_ past 2^31 periods contains the midpoint"
+                   (Interval.contains (Interval.sin_ big) (Math.sin (2e10 + 0.5)))
+    val () = check "cos_ past 2^31 periods contains the midpoint"
+                   (Interval.contains (Interval.cos_ big) (Math.cos (2e10 + 0.5)))
+    val () = check "sin_ -2e10" (unit (Interval.sin_ (mk (~2e10, ~2e10 + 1.0))))
+    val () = check "sin_ 1e300" (unit (Interval.sin_ (sg 1e300)))
+    fun whole (v : Interval.ivl) = #lo v <= ~1.0 andalso #hi v >= 1.0
+    val () = check "sin_ [inf,inf]" (whole (Interval.sin_ (mk (Real.posInf, Real.posInf))))
+    val () = check "cos_ [-inf,0]" (whole (Interval.cos_ (mk (Real.negInf, 0.0))))
+
+    val () = section "lower bounds of sqr, sqrt_ and exp_"
+    (* 1.3 * 1.3 rounds up, so the bound has to be below the product *)
+    val () = check "sqr 1.3 lo is below the rounded product"
+                   (#lo (Interval.sqr (sg 1.3)) < 1.3 * 1.3)
+    val () = check "sqr -1.3 lo is below the rounded product"
+                   (#lo (Interval.sqr (sg ~1.3)) < 1.3 * 1.3)
+    val () = close "sqr 1.3 is tight" (1.69, #lo (Interval.sqr (sg 1.3)), 1e~12)
+    val () = check "sqr [0,1] lo = 0" (Real.== (#lo (Interval.sqr (mk (0.0, 1.0))), 0.0))
+    val () = check "sqrt_ [0,1] lo = 0" (Real.== (#lo (Interval.sqrt_ (mk (0.0, 1.0))), 0.0))
+    val ss = Interval.sqrt_ (Interval.sqrt_ (mk (0.0, 1.0)))
+    val () = check "sqrt_ of sqrt_ [0,1]" (#lo ss <= 0.0 andalso #hi ss >= 1.0)
+    val le = Interval.ln_ (Interval.exp_ (mk (~700.0, 0.0)))
+    val () = check "ln_ of exp_ [-700,0] encloses it"
+                   (#lo le <= ~700.0 andalso #hi le >= 0.0)
+    val () = close "ln_ of exp_ [-700,0] is tight" (~700.0, #lo le, 1e~9)
+    val () = check "exp_ -800 lo = 0" (Real.== (#lo (Interval.exp_ (sg ~800.0)), 0.0))
+
+    val () = section "interval Newton: roots only, and termination"
+    fun linear x = Interval.sub x (sg 5.0)
+    fun solve (f, fPrime, x0, tol) =
+      Interval.intervalNewton { f = f, fPrime = fPrime, x0 = x0, tol = tol }
+    val one = fn (_ : Interval.ivl) => sg 1.0
+    val () = check "narrow x0 without a root"
+                   (null (solve (linear, one, mk (0.0, 1e~12), 1e~8)))
+    val () = check "wide x0 without a root"
+                   (null (solve (linear, one, mk (0.0, 1.0), 1e~8)))
+    val () = check "narrow x0 with a root is kept"
+                   (length (solve (linear, one, mk (5.0 - 1e~12, 5.0 + 1e~12), 1e~8)) = 1)
+    val () =
+      check "tol below the rounding width"
+        (case solve (f, fp, mk (1.0, 2.0), 5e~14) of
+             [r] => Interval.contains r (Math.sqrt 2.0) andalso Interval.width r < 1e~12
+           | _ => false)
+    val rs = solve (fn x => Interval.sub (Interval.sqr x) (sg 1.0), fp, mk (~2.0, 2.0), 1e~8)
+    val () = check "derivative containing 0 keeps both roots"
+                   (List.exists (fn r => Interval.contains r 1.0) rs andalso
+                    List.exists (fn r => Interval.contains r ~1.0) rs)
+
     val () = section "Interval: properties (sml-check, seed 0wx1)"
     val seed : Check.seed = 0wx1
 

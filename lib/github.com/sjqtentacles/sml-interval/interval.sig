@@ -32,7 +32,10 @@ sig
 
   (* Interval Newton method for root enclosure.
      f: function, fPrime: derivative, x0: initial interval.
-     Returns list of sub-intervals each containing a root, narrowed to given tolerance. *)
+     Returns a list of sub-intervals that together contain every root in x0.
+     Each is narrowed to the given tolerance, or as far as the method gets: an
+     interval can stay wider when fPrime contains 0 on it. Intervals on which f
+     excludes 0 are dropped. *)
   val intervalNewton : {f: ivl -> ivl, fPrime: ivl -> ivl, x0: ivl, tol: real}
     -> ivl list
 end

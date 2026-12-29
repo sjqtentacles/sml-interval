@@ -86,7 +86,7 @@ Interval Newton method for sqrt(2):
 
 - Outward rounding uses a small relative nudge (≈1e-14) rather than true directed rounding, so enclosures are conservative but not guaranteed tight.
 - `sin_` and `cos_` check for critical points within the interval; for wide intervals (>2π) they return [-1, 1].
-- The interval Newton method is a simple fixed-point iteration; convergence is not guaranteed for all inputs.
+- The interval Newton method is a simple fixed-point iteration; convergence is not guaranteed for all inputs. Intervals on which `f` excludes 0 are dropped. When it cannot narrow further (the derivative's range contains 0, or `tol` is below the rounding width) it returns the interval reached, which can be wider than `tol` and hold several roots.
 - Does not support extended intervals, interval matrices, or multi-dimensional arithmetic.
 
 ## Build and test
