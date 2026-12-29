@@ -7,13 +7,18 @@ struct
   fun nudge (x : real) : real = Real.abs x * 1e~14 + 1e~300
 
   fun make (lo : real, hi : real) : ivl =
-    if lo > hi then raise Fail "Interval.make: lo > hi"
+    if Real.isNan lo orelse Real.isNan hi
+    then raise Fail "Interval.make: NaN endpoint"
+    else if lo > hi then raise Fail "Interval.make: lo > hi"
     else {lo=lo, hi=hi}
 
   fun singleton (x : real) : ivl = {lo=x, hi=x}
 
   fun width ({lo, hi} : ivl) : real = hi - lo
-  fun mid   ({lo, hi} : ivl) : real = (lo + hi) / 2.0
+  (* the sum of two finite endpoints can overflow; their halves cannot *)
+  fun mid   ({lo, hi} : ivl) : real =
+    let val s = lo + hi
+    in if Real.isFinite s then s / 2.0 else lo / 2.0 + hi / 2.0 end
 
   fun contains ({lo, hi} : ivl) (x : real) : bool = lo <= x andalso x <= hi
 

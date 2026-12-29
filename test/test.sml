@@ -27,6 +27,23 @@ struct
     val () = close "width [2,6]" (4.0, Interval.width e, 1e~12)
     val () = close "mid [2,6]" (4.0, Interval.mid e, 1e~12)
 
+    val () = close "mid of large endpoints"
+      (1.3, Interval.mid (mk (1e308, 1.6e308)) / 1e308, 1e~12)
+    val () = close "mid of large negative endpoints"
+      (~1.3, Interval.mid (mk (~1.6e308, ~1e308)) / 1e308, 1e~12)
+    val () = check "mid of an unbounded interval is infinite"
+      (Interval.mid (mk (0.0, Real.posInf)) > Real.maxFinite)
+
+    val () = section "make rejects NaN"
+    val nan = Real.posInf - Real.posInf
+    fun makeFails p = (ignore (mk p); false) handle Fail _ => true
+    val () = check "NaN lo" (makeFails (nan, 1.0))
+    val () = check "NaN hi" (makeFails (1.0, nan))
+    val () = check "NaN both" (makeFails (nan, nan))
+    val () = check "lo > hi" (makeFails (2.0, 1.0))
+    val () = check "infinite endpoints are accepted"
+      (not (makeFails (Real.negInf, Real.posInf)))
+
     val () = section "contains"
     val () = check "contains 3 in [2,6]" (Interval.contains e 3.0)
     val () = check "not contains 7 in [2,6]" (not (Interval.contains e 7.0))
