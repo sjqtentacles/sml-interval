@@ -4,7 +4,7 @@ sig
 
   exception Divide  (* division by interval containing 0 *)
 
-  val make      : real * real -> ivl   (* raises Fail if lo > hi *)
+  val make      : real * real -> ivl   (* raises Fail if lo > hi or either is NaN *)
   val singleton : real -> ivl
   val width     : ivl -> real
   val mid       : ivl -> real
